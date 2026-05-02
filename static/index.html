@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Salon AI Assistant</title>
+<script src="/chart.js"></script>
+<script src="/xlsx.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  background: #f5f5f5;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.header {
+  background: #1aad19;
+  color: #fff;
+  padding: 14px 16px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 500;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.header-btn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(255,255,255,0.2);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chat-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.msg {
+  display: flex;
+  margin-bottom: 14px;
+  align-items: flex-start;
+}
+.msg.user { flex-direction: row-reverse; }
+
+.msg .bubble {
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1.5;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.msg.bot .bubble {
+  background: #fff;
+  color: #333;
+}
+.msg.user .bubble {
+  background: #95ec69;
+  color: #333;
+}
+
+/* Result table */
+.result-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.result-table th, .result-table td {
+  border: 1px solid #e0e0e0;
+  padding: 5px 8px;
+  text-align: left;
+}
+.result-table th {
+  background: #f0f0f0;
+  font-weight: 500;
+}
+
+.record-summary {
+  font-size: 13px;
+  color: #888;
+  margin-top: 6px;
+}
+
+/* Chart */
+.chart-wrap {
+  position: relative;
+  width: 100%;
+  max-height: 260px;
+  margin-top: 8px;
+}
+.chart-wrap canvas {
+  width: 100% !important;
+  max-height: 260px;
+}
+
+/* Action bar under chart/table */
+.result-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.result-actions button {
+  border: none;
+  border-radius: 4px;
+  padding: 5px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn-chart-type {
+  background: #e8f5e9;
+  color: #1aad19;
+}
+.btn-chart-type.active {
+  background: #1aad19;
+  color: #fff;
+}
+.btn-excel {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+
+/* Status bar */
+.status-bar {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  font-size: 13px;
+  color: #888;
+  background: #fafafa;
+  border-top: 1px solid #eee;
+  display: none;
+}
+.status-bar.active { display: flex; align-items: center; gap: 8px; }
+.status-bar .dots span {
+  display: inline-block;
+  width: 4px; height: 4px;
+  background: #1aad19;
+  border-radius: 50%;
+  animation: dot 1.4s infinite ease-in-out;
+}
+.status-bar .dots span:nth-child(2) { animation-delay: 0.2s; }
+.status-bar .dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dot {
+  0%, 80%, 100% { opacity: 0.3; }
+  40% { opacity: 1; }
+}
+
+/* Bottom bar */
+.bottom-bar {
+  flex-shrink: 0;
+  background: #f5f5f5;
+  border-top: 1px solid #e0e0e0;
+  padding: 8px 12px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.bottom-bar input[type="text"] {
+  flex: 1;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 16px;
+  background: #fff;
+  outline: none;
+}
+
+.btn-send, .btn-record {
+  border: none;
+  border-radius: 6px;
+  padding: 10px 16px;
+  font-size: 15px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-send {
+  background: #1aad19;
+  color: #fff;
+}
+.btn-record {
+  background: #fff;
+  color: #1aad19;
+  border: 1px solid #1aad19;
+}
+
+/* Record modal */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.4);
+  z-index: 100;
+  justify-content: center;
+  align-items: center;
+}
+.modal-overlay.active { display: flex; }
+
+.modal {
+  background: #fff;
+  border-radius: 12px;
+  width: 92%;
+  max-width: 420px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal h3 {
+  font-size: 17px;
+  text-align: center;
+  color: #333;
+}
+
+.modal textarea {
+  width: 100%;
+  height: 200px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 15px;
+  resize: none;
+  outline: none;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.modal input[type="password"] {
+  width: 100%;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 16px;
+  outline: none;
+  text-align: center;
+  letter-spacing: 4px;
+}
+
+.modal-btns {
+  display: flex;
+  gap: 10px;
+}
+.modal-btns button {
+  flex: 1;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 16px;
+  cursor: pointer;
+  border: none;
+}
+.modal-cancel {
+  background: #f0f0f0;
+  color: #666;
+}
+.modal-confirm {
+  background: #1aad19;
+  color: #fff;
+}
+
+.pin-error {
+  color: #e74c3c;
+  font-size: 13px;
+  text-align: center;
+  display: none;
+}
+
+.error-text { color: #e74c3c; }
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  Salon AI Assistant
+  <button class="header-btn" id="headerBtn">管理员入口</button>
+</div>
+
+<div class="chat-area" id="chatArea"></div>
+
+<div class="status-bar" id="statusBar">
+  <div class="dots"><span></span><span></span><span></span></div>
+  <span id="statusText">正在分析...</span>
+</div>
+
+<div class="bottom-bar">
+  <input type="text" id="queryInput" placeholder="输入查询..." autocomplete="off" class="hidden">
+  <button class="btn-send hidden" id="sendBtn">发送</button>
+  <button class="btn-record" id="recordBtn">业务录入</button>
+</div>
+
+<!-- Record modal -->
+<div class="modal-overlay" id="recordModal">
+  <div class="modal">
+    <h3>业务录入</h3>
+    <textarea id="recordText" placeholder="粘贴业务信息..."></textarea>
+    <div class="modal-btns">
+      <button class="modal-cancel" id="recordCancel">取消</button>
+      <button class="modal-confirm" id="recordConfirm">确认录入</button>
+    </div>
+  </div>
+</div>
+
+<!-- PIN modal -->
+<div class="modal-overlay" id="pinModal">
+  <div class="modal">
+    <h3>管理员验证</h3>
+    <input type="password" id="pinInput" placeholder="输入PIN码" maxlength="6" inputmode="numeric">
+    <div class="pin-error" id="pinError">PIN码错误</div>
+    <div class="modal-btns">
+      <button class="modal-cancel" id="pinCancel">取消</button>
+      <button class="modal-confirm" id="pinConfirm">确认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const chatArea = document.getElementById('chatArea');
+const queryInput = document.getElementById('queryInput');
+const sendBtn = document.getElementById('sendBtn');
+const recordBtn = document.getElementById('recordBtn');
+const recordModal = document.getElementById('recordModal');
+const recordText = document.getElementById('recordText');
+const recordCancel = document.getElementById('recordCancel');
+const recordConfirm = document.getElementById('recordConfirm');
+const pinModal = document.getElementById('pinModal');
+const pinInput = document.getElementById('pinInput');
+const pinError = document.getElementById('pinError');
+const pinCancel = document.getElementById('pinCancel');
+const pinConfirm = document.getElementById('pinConfirm');
+const headerBtn = document.getElementById('headerBtn');
+
+let chartCounter = 0;
+let isManager = localStorage.getItem('isManager') === 'true';
+
+function applyRole() {
+  if (isManager) {
+    queryInput.classList.remove('hidden');
+    sendBtn.classList.remove('hidden');
+    headerBtn.textContent = '退出管理';
+  } else {
+    queryInput.classList.add('hidden');
+    sendBtn.classList.add('hidden');
+    headerBtn.textContent = '管理员入口';
+  }
+}
+
+applyRole();
+
+function scrollToBottom() {
+  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function addMsg(type, html) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + type;
+  div.innerHTML = '<div class="bubble">' + html + '</div>';
+  chatArea.appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function buildTable(columns, rows) {
+  if (!rows.length) return '未查到数据';
+  let html = '<table class="result-table"><tr>';
+  columns.forEach(c => html += '<th>' + esc(c) + '</th>');
+  html += '</tr>';
+  rows.forEach(row => {
+    html += '<tr>';
+    row.forEach(cell => html += '<td>' + esc(String(cell ?? '')) + '</td>');
+    html += '</tr>';
+  });
+  html += '</table>';
+  return html;
+}
+
+function buildRecord(data) {
+  let html = '录入成功<br><span class="record-summary">';
+  html += esc(data.store_name + ' / ' + data.department) + ' | ' + esc(data.date) + '<br>';
+  (data.orders || []).forEach(o => {
+    const items = (o.service_items || []).map(i => i.item_name).join(', ');
+    html += esc(o.customer_name) + ': ' + esc(items) + '<br>';
+  });
+  html += '</span>';
+  return html;
+}
+
+function analyzeColumns(columns, rows) {
+  if (!rows.length) return null;
+  const numeric = [];
+  let labelIdx = -1;
+  columns.forEach((col, i) => {
+    const vals = rows.map(r => r[i]);
+    const allNum = vals.every(v => v === null || v === '' || !isNaN(Number(v)));
+    if (allNum && vals.some(v => v !== null && v !== '')) {
+      numeric.push(i);
+    } else if (labelIdx === -1) {
+      labelIdx = i;
+    }
+  });
+  if (numeric.length === 0) return null;
+  return { labelIdx, numeric };
+}
+
+const CHART_COLORS = [
+  '#1aad19','#1890ff','#faad14','#f5222d','#722ed1',
+  '#13c2c2','#eb2f96','#fa8c16','#52c41a','#2f54eb',
+];
+
+function renderChart(canvasId, columns, rows, analysis, chartType) {
+  const labels = rows.map(r => String(r[analysis.labelIdx] ?? ''));
+  const datasets = analysis.numeric.map((colIdx, di) => ({
+    label: columns[colIdx],
+    data: rows.map(r => Number(r[colIdx]) || 0),
+    backgroundColor: CHART_COLORS[di % CHART_COLORS.length] + (chartType === 'bar' ? 'cc' : ''),
+    borderColor: CHART_COLORS[di % CHART_COLORS.length],
+    borderWidth: chartType === 'bar' ? 1 : 2,
+  }));
+
+  const ctx = document.getElementById(canvasId);
+  if (ctx._chart) ctx._chart.destroy();
+  ctx._chart = new Chart(ctx, {
+    type: chartType,
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: analysis.numeric.length > 1 || chartType === 'pie', position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+      },
+      scales: chartType === 'bar' ? {
+        x: { ticks: { font: { size: 11 } } },
+        y: { beginAtZero: true, ticks: { font: { size: 11 } } },
+      } : undefined,
+    },
+  });
+}
+
+function downloadExcel(columns, rows, filename) {
+  const wsData = [columns, ...rows];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+  XLSX.writeFile(wb, filename);
+}
+
+function buildQueryResult(columns, rows) {
+  if (!rows.length) return { html: '未查到数据' };
+
+  const analysis = analyzeColumns(columns, rows);
+  const cid = 'chart_' + (++chartCounter);
+
+  let html = buildTable(columns, rows);
+
+  if (analysis) {
+    html += '<div class="chart-wrap"><canvas id="' + cid + '"></canvas></div>';
+    html += '<div class="result-actions">';
+    html += '<button class="btn-chart-type active" data-canvas="' + cid + '" data-type="bar">柱状图</button>';
+    html += '<button class="btn-chart-type" data-canvas="' + cid + '" data-type="pie">饼图</button>';
+    html += '</div>';
+  }
+
+  html += '<div class="result-actions">';
+  html += '<button class="btn-excel" id="excel_' + cid + '">下载 Excel</button>';
+  html += '</div>';
+
+  return { html, cid, columns, rows, analysis };
+}
+
+// Delegate chart-type and excel clicks
+document.addEventListener('click', e => {
+  const btn = e.target;
+  if (btn.classList.contains('btn-chart-type')) {
+    const canvasId = btn.dataset.canvas;
+    const type = btn.dataset.type;
+    const siblings = btn.parentElement.querySelectorAll('.btn-chart-type');
+    siblings.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const data = document.getElementById(canvasId)._queryData;
+    if (data) renderChart(canvasId, data.columns, data.rows, data.analysis, type);
+  }
+  if (btn.classList.contains('btn-excel')) {
+    const id = btn.id.replace('excel_', '');
+    const data = document.getElementById(id)?._queryData;
+    if (data) downloadExcel(data.columns, data.rows, 'query_result.xlsx');
+  }
+});
+
+// --- PIN & Role ---
+headerBtn.onclick = () => {
+  if (isManager) {
+    isManager = false;
+    localStorage.removeItem('isManager');
+    applyRole();
+    return;
+  }
+  pinInput.value = '';
+  pinError.style.display = 'none';
+  pinModal.classList.add('active');
+  pinInput.focus();
+};
+
+pinCancel.onclick = () => {
+  pinModal.classList.remove('active');
+};
+
+pinConfirm.onclick = async () => {
+  const pin = pinInput.value.trim();
+  if (!pin) return;
+  try {
+    const res = await fetch('/api/verify-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin }),
+    });
+    if (res.ok) {
+      isManager = true;
+      localStorage.setItem('isManager', 'true');
+      applyRole();
+      pinModal.classList.remove('active');
+    } else {
+      pinError.style.display = 'block';
+      pinInput.value = '';
+      pinInput.focus();
+    }
+  } catch (e) {
+    pinError.textContent = '验证失败';
+    pinError.style.display = 'block';
+  }
+};
+
+pinInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    pinConfirm.click();
+  }
+});
+
+// --- Status bar ---
+const statusBar = document.getElementById('statusBar');
+const statusText = document.getElementById('statusText');
+
+function showStatus(text) {
+  statusText.textContent = text;
+  statusBar.classList.add('active');
+}
+
+function hideStatus() {
+  statusBar.classList.remove('active');
+}
+
+// --- Query ---
+async function sendQuery() {
+  const text = queryInput.value.trim();
+  if (!text) return;
+  queryInput.value = '';
+  addMsg('user', esc(text));
+  showStatus('正在分析您的问题...');
+  try {
+    const res = await fetch('/api/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    const data = await res.json();
+    if (data.error) {
+      hideStatus();
+      addMsg('bot', '<span class="error-text">' + esc(data.error) + '</span>');
+    } else {
+      showStatus((data.desc || '正在检索数据') + '，查询中...');
+      await new Promise(r => setTimeout(r, 600));
+      hideStatus();
+      const desc = data.desc ? '<div style="color:#888;font-size:13px;margin-bottom:6px">' + esc(data.desc) + '</div>' : '';
+      const result = buildQueryResult(data.columns, data.rows);
+      addMsg('bot', desc + result.html);
+      if (result.analysis) {
+        const canvas = document.getElementById(result.cid);
+        if (canvas) {
+          canvas._queryData = { columns: data.columns, rows: data.rows, analysis: result.analysis };
+          renderChart(result.cid, data.columns, data.rows, result.analysis, 'bar');
+        }
+      }
+    }
+  } catch (e) {
+    hideStatus();
+    addMsg('bot', '<span class="error-text">' + esc(e.message) + '</span>');
+  }
+}
+
+// --- Record ---
+recordCancel.onclick = () => {
+  recordModal.classList.remove('active');
+  recordText.value = '';
+};
+
+recordBtn.onclick = () => {
+  recordText.value = '';
+  recordModal.classList.add('active');
+  recordText.focus();
+};
+
+recordConfirm.onclick = async () => {
+  const text = recordText.value.trim();
+  if (!text) return;
+  recordModal.classList.remove('active');
+  addMsg('user', esc(text));
+  try {
+    const res = await fetch('/api/record', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    const data = await res.json();
+    if (data.error) {
+      addMsg('bot', '<span class="error-text">' + esc(data.error) + '</span>');
+    } else {
+      addMsg('bot', buildRecord(data));
+    }
+  } catch (e) {
+    addMsg('bot', '<span class="error-text">录入失败: ' + esc(e.message) + '</span>');
+  }
+};
+
+sendBtn.onclick = sendQuery;
+queryInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendQuery();
+  }
+});
+</script>
+</body>
+</html>
