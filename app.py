@@ -15,7 +15,7 @@ DEFAULT_MANAGER_PIN = "888888"
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 
-API_KEY = os.environ.get("OPENAI_API_KEY", "sk-a834619716c7475a856b7fa86428cc1d")
+API_KEY = os.environ.get("OPENAI_API_KEY", "deepseek_api_key")
 BASE_URL = os.environ.get("OPENAI_BASE_URL", DEFAULT_BASE_URL)
 MODEL = os.environ.get("MODEL", DEFAULT_MODEL)
 MANAGER_PIN = os.environ.get("MANAGER_PIN", DEFAULT_MANAGER_PIN)
